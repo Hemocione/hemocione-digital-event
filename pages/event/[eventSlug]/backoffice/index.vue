@@ -23,8 +23,10 @@
 </template>
 
 <script setup lang="ts">
+import { fetchWithAuth } from "~/utils/fetchWithAuth";
 definePageMeta({
   layout: false,
+  middleware: ["auth"],
 });
 const route = useRoute();
 // todo: get event from layers community and layersPortal integration
@@ -35,11 +37,17 @@ const queueId = String(eventConfig?.value?.queue?._id);
 const waitingParticipants = ref<any>([]);
 const calledParticipants = ref<any>([]);
 
-const getWaitingParticipants = () =>
-  $fetch(`/api/v1/event/${eventSlug}/queue/${queueId}/participant/waiting`);
+// The queue lists carry personal data: the API requires the operator token.
+const fetchQueueList = async (list: "waiting" | "called") => {
+  const request = fetchWithAuth(
+    `/api/v1/event/${eventSlug}/queue/${queueId}/participant/${list}`,
+  );
+  if (!request) throw new Error("Missing user token");
+  return await request;
+};
 
-const getCalledParticipants = () =>
-  $fetch(`/api/v1/event/${eventSlug}/queue/${queueId}/participant/called`);
+const getWaitingParticipants = () => fetchQueueList("waiting");
+const getCalledParticipants = () => fetchQueueList("called");
 
 const refreshAllParticipants = async () => {
   waitingParticipants.value = await getWaitingParticipants();
@@ -47,8 +55,20 @@ const refreshAllParticipants = async () => {
 };
 
 const activeTab = ref<"queue" | "called">("queue");
-waitingParticipants.value = await getWaitingParticipants();
-calledParticipants.value = await getCalledParticipants();
+
+// The auth middleware only runs on the client, so load the lists after mount.
+onMounted(async () => {
+  try {
+    await refreshAllParticipants();
+  } catch (error) {
+    console.error(error);
+    ElNotification({
+      title: "Ops!",
+      message: "Não foi possível carregar a fila. Entre novamente.",
+      type: "error",
+    });
+  }
+});
 </script>
 
 <style scoped>

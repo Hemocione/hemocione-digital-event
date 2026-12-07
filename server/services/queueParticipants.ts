@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import { inngest } from "../inngest/client";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { QueueParticipant } from "../models/queueParticipant";
 import { upsertFBDataOnLead } from "./digitalStand";
 import { completePhone } from "~/utils/completePhone";
@@ -165,14 +165,16 @@ export async function getCalledQueueParticipants(queueIds: string[]) {
 
 export async function callQueueParticipants(
   participantIds: string[],
-  _queueId: string,
-  eventSlug: string,
+  queueId: string,
+  _eventSlug: string,
 ) {
   await QueueParticipant.updateMany(
     {
       _id: {
         $in: participantIds,
       },
+      queueId,
+      calledAt: null,
     },
     {
       $set: {
@@ -208,57 +210,132 @@ interface CreateQueueParticipant {
   };
   queueId: string;
   eventSlug: string;
+  accessToken?: string | null;
 }
 
 export async function createQueueParticipant(data: CreateQueueParticipant) {
-  const { participant, queueId, eventSlug } = data;
+  const {
+    participant,
+    queueId,
+    eventSlug,
+    accessToken: existingAccessToken,
+  } = data;
   const participantPhone = completePhone(participant.phone);
 
-  const newParticipant = await QueueParticipant.findOneAndUpdate(
-    {
-      "participant.phone": participantPhone,
-      queueId,
-    },
-    {
-      $setOnInsert: {
+  const accessToken = randomBytes(32).toString("base64url");
+  let result;
+  try {
+    result = await QueueParticipant.findOneAndUpdate(
+      {
+        "participant.phone": participantPhone,
         queueId,
-        participant: {
-          ...participant,
-          phone: participantPhone,
+      },
+      {
+        $setOnInsert: {
+          queueId,
+          participant: {
+            ...participant,
+            phone: participantPhone,
+          },
+          accessTokenHash: hashParticipationToken(accessToken),
         },
       },
-    },
-    {
-      upsert: true,
-      new: true,
-    },
-  );
-
-  try {
-    if (!newParticipant?.initialPosition) {
-      const currentWaitingParticipants =
-        await getWaitingQueueParticipants(queueId);
-      const newParticipantPosition =
-        currentWaitingParticipants.findIndex(
-          (p) => String(p._id) === String(newParticipant._id),
-        ) + 1;
-
-      newParticipant.initialPosition = newParticipantPosition;
-      await newParticipant.save();
-    }
-    if (participant.leadId && (participant.fbc || participant.fbp)) {
-      const payload = {
-        ...(participant.fbc ? { fbc: participant.fbc } : {}),
-        ...(participant.fbp ? { fbp: participant.fbp } : {}),
-      };
-      await upsertFBDataOnLead(participant.leadId, eventSlug, payload);
-    }
+      {
+        upsert: true,
+        new: true,
+        includeResultMetadata: true,
+      },
+    ).select("+accessTokenHash");
   } catch (error) {
-    console.log("Failed to run optional flows on new participant");
-    console.error(error);
+    if (isDuplicateKeyError(error)) throw alreadyInQueueError();
+    throw error;
   }
 
-  return newParticipant;
+  const newParticipant = result?.value;
+  const created = result?.lastErrorObject?.updatedExisting === false;
+  if (!newParticipant) throw createError({ statusCode: 500 });
+  if (
+    !created &&
+    !matchesParticipationToken(
+      existingAccessToken,
+      newParticipant.accessTokenHash,
+    )
+  ) {
+    throw alreadyInQueueError();
+  }
+
+  if (created) {
+    try {
+      if (!newParticipant.initialPosition) {
+        const currentWaitingParticipants =
+          await getWaitingQueueParticipants(queueId);
+        const newParticipantPosition =
+          currentWaitingParticipants.findIndex(
+            (p) => String(p._id) === String(newParticipant._id),
+          ) + 1;
+
+        newParticipant.initialPosition = newParticipantPosition;
+        await newParticipant.save();
+      }
+      if (participant.leadId && (participant.fbc || participant.fbp)) {
+        const payload = {
+          ...(participant.fbc ? { fbc: participant.fbc } : {}),
+          ...(participant.fbp ? { fbp: participant.fbp } : {}),
+        };
+        await upsertFBDataOnLead(participant.leadId, eventSlug, payload);
+      }
+    } catch (error) {
+      console.log("Failed to run optional flows on new participant");
+      console.error(error);
+    }
+  }
+
+  return {
+    queueParticipant: newParticipant,
+    accessToken: created ? accessToken : undefined,
+    created,
+  };
+}
+
+function hashParticipationToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function matchesParticipationToken(
+  token: string | null | undefined,
+  storedHash?: string | null,
+) {
+  if (!token || !storedHash) return false;
+  const receivedHash = Buffer.from(hashParticipationToken(token));
+  const expectedHash = Buffer.from(storedHash);
+  return (
+    receivedHash.length === expectedHash.length &&
+    timingSafeEqual(receivedHash, expectedHash)
+  );
+}
+
+function isDuplicateKeyError(error: unknown): error is { code: number } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === 11000
+  );
+}
+
+function alreadyInQueueError() {
+  return createError({ statusCode: 409, statusMessage: "Already in queue" });
+}
+
+export async function hasQueueParticipantAccessToken(
+  participantId: string,
+  token: string | null | undefined,
+) {
+  if (!token) return false;
+  const participant = await QueueParticipant.findById(participantId)
+    .select("+accessTokenHash")
+    .lean();
+  return matchesParticipationToken(token, participant?.accessTokenHash);
 }
 
 export async function setNotifiedCloseToCall(_id: Types.ObjectId | string) {
@@ -345,24 +422,16 @@ export async function getCalledAndCloseToCallParticipants(
   };
 }
 
-export async function getQueueParticipationsByIds(
-  queueParticipationIds: string[],
-) {
-  const participants = await QueueParticipant.find({
-    queueId: { $in: queueParticipationIds },
+export async function getCalledParticipationsForCount(queueIds: string[]) {
+  return await QueueParticipant.find({
+    queueId: { $in: queueIds },
     calledAt: {
       $ne: null,
     },
   })
     .select({
-      _id: 1,
-      participant: 1,
-      createdAt: 1,
-    })
-    .sort({
-      createdAt: 1,
+      _id: 0,
+      calledAt: 1,
     })
     .lean();
-
-  return participants;
 }

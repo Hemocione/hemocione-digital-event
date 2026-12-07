@@ -5,13 +5,13 @@
         Últimos Doadores
       </li>
       <li
-        v-for="participant in latestCalledParticipants"
-        :key="participant._id"
+        v-for="(participant, index) in latestCalledParticipants"
+        :key="`${index}-${participant.calledAt}`"
         class="participant"
       >
         <NuxtImg src="/images/logo.svg" alt="logo" class="participant-logo" />
         <span class="latest-participant-name">
-          {{ participant.participant.name }}
+          {{ participant.participant?.name }}
         </span>
         <span class="latest-participant-description">
           {{ getParticipantDescriptionFromCalled(participant.calledAt) }}

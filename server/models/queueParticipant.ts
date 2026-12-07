@@ -38,6 +38,10 @@ const QueueParticipantSchema = new Schema(
         },
       },
     },
+    accessTokenHash: {
+      type: String,
+      select: false,
+    },
     initialPosition: {
       type: Number,
       required: false,

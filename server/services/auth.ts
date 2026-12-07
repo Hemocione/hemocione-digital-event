@@ -1,12 +1,23 @@
 import type { H3Event } from "h3";
+import { timingSafeEqual } from "node:crypto";
 import { verifyAndReturnData } from "./jwt";
 const config = useRuntimeConfig();
+
+function secretMatches(received: string | null, expected: string) {
+  if (!received || !expected) return false;
+  const receivedBytes = Buffer.from(received);
+  const expectedBytes = Buffer.from(expected);
+  return (
+    receivedBytes.length === expectedBytes.length &&
+    timingSafeEqual(receivedBytes, expectedBytes)
+  );
+}
 
 export function assertSecretAuth(event: H3Event) {
   const headers = event.headers;
   const secret = headers.get("x-secret");
 
-  if (secret !== config.secret) {
+  if (!secretMatches(secret, config.secret)) {
     throw createError({
       statusCode: 401,
       statusMessage: "Unauthorized",
@@ -20,8 +31,8 @@ export function assertSecretAuthOrColetaIntegrationSecret(event: H3Event) {
   const coletaIntegrationSecret = headers.get("x-coleta-integration-secret");
 
   if (
-    secret !== config.secret &&
-    coletaIntegrationSecret !== config.coletaIntegrationSecret
+    !secretMatches(secret, config.secret) &&
+    !secretMatches(coletaIntegrationSecret, config.coletaIntegrationSecret)
   ) {
     throw createError({
       statusCode: 401,
@@ -75,6 +86,15 @@ export function useHemocioneUserAuth(event: H3Event) {
   }
 }
 
+export function useHemocioneUserAuthOrSecret(event: H3Event) {
+  try {
+    assertSecretAuth(event);
+    return null;
+  } catch {
+    return useHemocioneUserAuth(event);
+  }
+}
+
 export function assertUserBelongsToInstitution(
   user: { institutionRoles?: { institutionId: string; role: string }[] },
   institutionId: string,
@@ -93,7 +113,7 @@ export function assertUserBelongsToInstitution(
 export function assertHemocioneIdIntegrationSecret(event: H3Event) {
   const headers = event.headers;
   const secret = headers.get("x-hemocione-integration-secret");
-  if (secret !== config.hemocioneIdIntegrationSecret) {
+  if (!secretMatches(secret, config.hemocioneIdIntegrationSecret)) {
     throw createError({
       statusCode: 401,
       statusMessage: "Unauthorized",
@@ -104,7 +124,7 @@ export function assertHemocioneIdIntegrationSecret(event: H3Event) {
 export function assertColetaIntegrationSecret(event: H3Event) {
   const headers = event.headers;
   const secret = headers.get("x-coleta-integration-secret");
-  if (secret !== config.coletaIntegrationSecret) {
+  if (!secretMatches(secret, config.coletaIntegrationSecret)) {
     throw createError({
       statusCode: 401,
       statusMessage: "Unauthorized",

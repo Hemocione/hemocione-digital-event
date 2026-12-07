@@ -78,14 +78,30 @@ async function onSubmit() {
     const queueId = eventConfig?.value?.queue?._id;
     if (!queueId) throw new Error("Queue not found");
 
+    const participationToken = getStoredParticipationToken(
+      String(queueId),
+      phone,
+    );
     buttonLoading.value = true;
     const queueParticipant = await $fetch(
       `/api/v1/event/${eventId}/queue/${queueId}/participant`,
       {
         method: "POST",
         body: JSON.stringify(payload),
+        headers: participationToken
+          ? { "x-participation-token": participationToken }
+          : undefined,
       },
     );
+    const savedToken = queueParticipant.accessToken ?? participationToken;
+    if (savedToken) {
+      storeParticipationToken(
+        String(queueId),
+        phone,
+        String(queueParticipant._id),
+        savedToken,
+      );
+    }
     if (leadId && uuid) {
       await navigateTo({
         path: "/queue/join/success",
@@ -105,12 +121,60 @@ async function onSubmit() {
   } catch (error) {
     ElNotification({
       title: "Ops!",
-      message:
-        "Não foi possível entrar na fila de doação. Por favor, verifique seus dados e tente novamente.",
+      message: isAlreadyInQueue(error)
+        ? "Este telefone já está na fila. Acompanhe pelo aparelho em que você entrou ou fale com a equipe do evento."
+        : "Não foi possível entrar na fila de doação. Por favor, verifique seus dados e tente novamente.",
       type: "error",
     });
   }
   buttonLoading.value = false;
+}
+
+function getParticipationStorageKey(participantId: string) {
+  return `hemo-queue-token:${participantId}`;
+}
+
+function getParticipationLookupKey(queueId: string, phone: string) {
+  return `hemo-queue-participation:${queueId}:${phone.replace(/\D/g, "")}`;
+}
+
+function getStoredParticipationToken(queueId: string, phone: string) {
+  try {
+    const participantId = localStorage.getItem(
+      getParticipationLookupKey(queueId, phone),
+    );
+    return participantId
+      ? localStorage.getItem(getParticipationStorageKey(participantId))
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeParticipationToken(
+  queueId: string,
+  phone: string,
+  participantId: string,
+  token: string,
+) {
+  try {
+    localStorage.setItem(getParticipationStorageKey(participantId), token);
+    localStorage.setItem(
+      getParticipationLookupKey(queueId, phone),
+      participantId,
+    );
+  } catch {
+    // Without storage, the position page still works without the donor name.
+  }
+}
+
+function isAlreadyInQueue(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    error.statusCode === 409
+  );
 }
 
 function formatPhone(value: string) {

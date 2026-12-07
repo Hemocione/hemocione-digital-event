@@ -47,9 +47,9 @@ export default defineNuxtConfig({
       // sobrescreva em runtime com NUXT_PUBLIC_HEMARCIO_ENABLED / NUXT_PUBLIC_HEMARCIO_CHAT_URL
       hemarcioEnabled: "false",
       hemarcioChatUrl:
-        (currentEnv === "prod"
+        currentEnv === "prod"
           ? "https://chat.hemocione.com.br"
-          : "https://chat.d.hemocione.com.br"),
+          : "https://chat.d.hemocione.com.br",
       signosOrganizationId: process.env.SIGNOS_ORGANIZATION_ID ?? "",
       canDonateIntegrationUrl:
         process.env.CAN_DONATE_INTEGRATION_URL ||
@@ -68,15 +68,14 @@ export default defineNuxtConfig({
       basePath: process.env.CDN_BASE_PATH ?? `events/${currentEnv}/uploads`,
       baseUrl: process.env.CDN_BASE_URL ?? "https://cdn.hemocione.com.br",
     },
-    hemocioneIdJwtSecretKey:
-      process.env.HEMOCIONE_ID_JWT_SECRET_KEY ?? "secret",
+    hemocioneIdJwtSecretKey: process.env.HEMOCIONE_ID_JWT_SECRET_KEY ?? "",
     hemocioneIdIntegrationSecret:
-      process.env.HEMOCIONE_ID_INTEGRATION_SECRET ?? "secret",
-    coletaIntegrationSecret: process.env.COLETA_INTEGRATION_SECRET ?? "secret",
+      process.env.HEMOCIONE_ID_INTEGRATION_SECRET ?? "",
+    coletaIntegrationSecret: process.env.COLETA_INTEGRATION_SECRET ?? "",
     hemocioneIdApiUrl:
       process.env.HEMOCIONE_ID_API_URL ?? "http://localhost:8080",
     hemocioneIdFactsSecret: process.env.HEMOCIONE_ID_FACTS_SECRET ?? "secret",
-    secret: process.env.API_SECRET ?? "secret",
+    secret: process.env.API_SECRET ?? "",
     mongodbUri:
       process.env.MONGODB_URI ??
       "mongodb://localhost:27017/admin?authSource=admin&readPreference=primary&directConnection=true&ssl=false",

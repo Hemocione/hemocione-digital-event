@@ -63,7 +63,7 @@ onMounted(() => {
     </div>
     <BloodBagLoader :percentage="donationPercentage" class="loader" />
     <BloodBagLatestDonators
-      :latest-called-participants="calledParticipants?.slice(0, 11) || []"
+      :latest-called-participants="calledParticipants?.slice(0, 10) || []"
       class="latest-donators"
     />
   </div>

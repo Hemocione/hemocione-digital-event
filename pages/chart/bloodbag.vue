@@ -81,7 +81,7 @@ const queuesIds = eventsConfig.value
 const { data: calledParticipants, refresh } = await useFetch(
   `/api/v1/queue/search`,
   {
-    params: { queueParticipationIds: _.castArray(queuesIds) },
+    params: { queueIds: _.castArray(queuesIds) },
   },
 );
 

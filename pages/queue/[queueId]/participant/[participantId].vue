@@ -26,7 +26,9 @@
         <template v-if="!alreadyCalled">
           <div class="queue-info">
             <div class="queue-message">
-              Olá {{ participantInfo?.participant?.name }}!<br />
+              <template v-if="participantInfo?.participant?.name">
+                Olá {{ participantInfo.participant.name }}!<br />
+              </template>
               <span style="font-size: 16px"
                 >Acompanhe aqui a sua posição em tempo real! Você está na
                 posição:</span
@@ -40,8 +42,10 @@
             <div class="queue-message">
               Chegou a sua vez!<br />
               <span style="font-size: 16px">
-                {{ participantInfo?.participant?.name }}, dirija-se para o local
-                indicado para realizar sua doação!</span
+                <template v-if="participantInfo?.participant?.name">
+                  {{ participantInfo.participant.name }},
+                </template>
+                dirija-se para o local indicado para realizar sua doação!</span
               >
             </div>
           </div>
@@ -64,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 definePageMeta({
   layout: "no-scroll-no-padding",
@@ -76,6 +80,18 @@ const route = useRoute();
 const router = useRouter();
 const { queueId, participantId } = route.params;
 const { eventId } = route.query;
+const participationToken = ref("");
+
+function loadParticipationToken() {
+  try {
+    participationToken.value =
+      localStorage.getItem(`hemo-queue-token:${participantId}`) ?? "";
+  } catch {
+    participationToken.value = "";
+  }
+}
+
+if (import.meta.client) loadParticipationToken();
 
 if (!eventId) await navigateTo("/queue/not-found");
 
@@ -93,6 +109,11 @@ const { data: participantInfo, refresh } = await useFetch(
   `/api/v1/queue/${queueId}/participant/${participantId}/position`,
   {
     method: "GET",
+    headers: computed(() =>
+      participationToken.value
+        ? { "x-participation-token": participationToken.value }
+        : {},
+    ),
   },
 );
 
@@ -116,6 +137,8 @@ const startInterval = () => {
 
 onMounted(async () => {
   await router.isReady();
+  loadParticipationToken();
+  if (participationToken.value) await refresh();
   startInterval();
 });
 </script>
