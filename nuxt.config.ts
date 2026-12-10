@@ -128,7 +128,7 @@ export default defineNuxtConfig({
   },
 
   bugsnag: {
-    publishRelease: true,
+    publishRelease: Boolean(process.env.BUGSNAG_API_KEY),
     disableLog: false, // might activate later
     baseUrl: siteUrl,
     config: {
