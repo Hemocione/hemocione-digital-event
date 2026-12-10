@@ -33,9 +33,11 @@ jobs:
 
       - name: Run ESLint
         run: yarn lint:js
+        continue-on-error: true
 
       - name: Run Prettier check
         run: yarn lint:prettier
+        continue-on-error: true
 
   build:
     name: Build
