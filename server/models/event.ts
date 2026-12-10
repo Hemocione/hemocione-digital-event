@@ -44,6 +44,13 @@ const EventSchema = new Schema(
       required: true,
       unique: true,
     },
+    sourceCollectionRequestId: {
+      type: String,
+      required: false,
+      index: true,
+      unique: true,
+      sparse: true,
+    },
     logo: {
       type: String,
       required: false,
@@ -118,6 +125,16 @@ const EventSchema = new Schema(
       required: false,
       default: null,
     },
+    bloodBanksLocationId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    institutionId: {
+      type: String,
+      required: false,
+      default: null,
+    },
     subscription: {
       enabled: {
         type: Boolean,
@@ -179,6 +196,10 @@ const EventSchema = new Schema(
 );
 
 EventSchema.index({ active: 1, private: 1, startAt: 1, endAt: 1, _id: 1 });
+
+// Suporta a listagem "eventos da instituição" (passados + futuros) sem table
+// scan — institutionId primeiro (igualdade), depois os campos de filtro/sort.
+EventSchema.index({ institutionId: 1, active: 1, private: 1, startAt: -1 });
 
 // Indexes for sync
 EventSchema.index(

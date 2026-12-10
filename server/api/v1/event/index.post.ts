@@ -1,3 +1,4 @@
+import { withEventUrl } from "~/server/utils/eventUrl";
 import { assertSecretAuth } from "~/server/services/auth";
 import { createEvent } from "~/server/services/event";
 import type { CreateEventDTO } from "~/server/services/event";
@@ -63,6 +64,26 @@ function assertCreateEventDTO(body: any): asserts body is CreateEventDTO {
       });
     }
   }
+
+  if (
+    "bloodBanksLocationId" in body &&
+    (typeof body.bloodBanksLocationId !== "string" || !isUuid(body.bloodBanksLocationId))
+  ) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: "Invalid bloodBanksLocationId",
+    });
+  }
+
+  if (
+    "institutionId" in body &&
+    (typeof body.institutionId !== "string" || !isUuid(body.institutionId))
+  ) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: "Invalid institutionId",
+    });
+  }
 }
 
 export default defineEventHandler(async (event) => {
@@ -71,7 +92,5 @@ export default defineEventHandler(async (event) => {
   assertCreateEventDTO(body);
   const createdEvent = await createEvent(body);
 
-  return {
-    ...createdEvent,
-  };
+  return withEventUrl(createdEvent);
 });
